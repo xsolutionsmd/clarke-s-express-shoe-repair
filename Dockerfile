@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS frontend-deps
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS frontend-deps
 WORKDIR /workspace
 COPY app/package.json app/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -7,7 +7,7 @@ FROM frontend-deps AS frontend
 COPY app/ ./
 RUN npm run check
 
-FROM python:3.12-slim-bookworm AS backend-deps
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS backend-deps
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data MALLOC_ARENA_MAX=2
 RUN apt-get update && apt-get install -y --no-install-recommends wget libseccomp2 liblcms2-2 tzdata && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --no-create-home clarke && mkdir /data && chown 10001:10001 /data

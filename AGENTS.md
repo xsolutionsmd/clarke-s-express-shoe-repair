@@ -13,29 +13,12 @@ without Derek's or Abdul's private workspace.
    holds the accepted direction and X Solutions' standing design rules; read it
    before any visual change.
 3. Read `xsolutions.json` for identity, environments and pipeline stage status.
-4. Check `git log -5` and your own preview environment's live `/version.json`.
+4. Check `git log -5` and the relevant environment's `/version.json`.
 
 When you finish a working session, update `kb/HANDOFF.md` (what changed, what is
 verified, what is next) and any KB file whose facts changed, in the same commit as
 the work. If the XSolutions skills are installed, `xs_company.py handoff` also
 refreshes the generated status block.
-
-## Branches and environments
-
-| Branch | Environment | URL |
-|---|---|---|
-| `main` | production | https://clarke-s-express-shoe-repair.xsolutionsmd.com |
-| `derek-dev` | derek-dev | https://clarke-s-express-shoe-repair-derek-dev.xsolutionsmd.com |
-| `abdul-dev` | abdul-dev | https://clarke-s-express-shoe-repair-abdul-dev.xsolutionsmd.com |
-
-- There is no shared `dev` branch. Derek works on `derek-dev`; Abdul works on
-  `abdul-dev`. Pushing to your branch deploys **only** your preview.
-- Production changes go through a reviewed PR from a preview branch into `main`;
-  merging deploys production automatically. Merging into `main` needs release
-  authorization from Derek or Abdul for that change.
-- After a production release, merge `main` back into both preview branches.
-- Do not push to the other person's branch without asking them. The one exception is
-  the initial pipeline run, which syncs all three branches.
 
 ## Rules for this repository
 
@@ -86,6 +69,10 @@ Record genuine failures and unknown observations; a missing connection is not a 
 Keep context caches, runtime recordings, credentials and developer tooling out of
 production images. Separate local, container, CI and live evidence in the validation record.
 
-## Branch contract
+## Roost
 
-This repository has no shared dev branch. Long-lived branches: `main` (production) and `derek-dev`, `abdul-dev` (personal preview environments). Wherever this guide says dev, use your own preview branch; promote with a reviewed PR from it into main, then merge main back into each preview branch.
+Use Gitea `dev` for development and `main` for reviewed releases. Derek approves production. See [lifecycle and recovery](docs/roost/operations.md).
+
+<!-- roost:guide:start -->
+Read [docs/roost/sandbox-and-production.md](docs/roost/sandbox-and-production.md) before working on this app.
+<!-- roost:guide:end -->

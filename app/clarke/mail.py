@@ -3,7 +3,9 @@ import base64
 import html
 import json
 import random
-import threading
+import fcntl
+import time
+from pathlib import Path
 from email.message import EmailMessage
 from urllib.parse import urlparse
 import requests
@@ -15,7 +17,22 @@ from .validation import email,boolean
 from .locations import locations,route_message
 
 bp=Blueprint('mail',__name__)
-SEND_MUTEX=threading.Lock()
+
+def acquire_sender(timeout=0):
+    # The worker and the web process share /data, but no process-local locks.
+    handle=(Path(current_app.config['DATA_DIR'])/'sender.lock').open('a')
+    deadline=time.monotonic()+timeout
+    while True:
+        try:
+            fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return handle
+        except BlockingIOError:
+            if time.monotonic()>=deadline:
+                handle.close()
+                return None
+            time.sleep(0.1)
+
+
 ITEM_LABELS={'shoes':'Shoes','boots':'Boots','handbag_purse':'Handbag or purse','belt_strap':'Belt or strap','leather_garment':'Leather jacket or garment','luggage':'Luggage','baseball_glove':'Baseball glove','other_leather':'Other leather item','keys':'Keys (ask us)'}
 SAFE_ERRORS={'SENDER_DISCONNECTED':'Connect the Gmail sender, then retry.','GOOGLE_REAUTH_REQUIRED':'Reconnect the Gmail sender.','GOOGLE_UNAVAILABLE':'Google is unavailable. Delivery will be retried when safe.','DELIVERY_UNCERTAIN':'Delivery may have succeeded. Review before retrying.','GOOGLE_REJECTED':'Google rejected delivery. Check the sender and recipient.','GOOGLE_RATE_LIMIT':'Google asked us to wait before sending.','BODY_PURGED':'The retained email body has expired.','SENDER_CHANGED':'The sender changed during delivery.'}
 
@@ -132,7 +149,8 @@ def revoke_later(c,tokens):
 def replace_sender(state,tokens,identity):
     from .auth import GMAIL_SCOPE
     if GMAIL_SCOPE not in tokens.get('scope','').split():raise ApiError('SENDER_PERMISSION_DENIED',403)
-    if not SEND_MUTEX.acquire(timeout=25):raise ApiError('INTEGRATION_UNAVAILABLE',503)
+    acquired=acquire_sender(25)
+    if not acquired:raise ApiError('INTEGRATION_UNAVAILABLE',503)
     try:
         with transaction() as c:
             require_staff(True,c)
@@ -147,12 +165,12 @@ def replace_sender(state,tokens,identity):
             c.execute("UPDATE integration_secrets SET ciphertext=?,version=version+1,sender_generation=sender_generation+1,state='connected',connected_at=?,last_error_code=NULL WHERE name='gmail'",(encrypt(stored),now()))
             c.execute("UPDATE outbox SET status='cancelled',version=version+1,updated_at=? WHERE status IN ('pending','retry_wait')",(now(),))
             audit(c,'email.sender_connected','integration','gmail',old['version'],old['version']+1)
-    finally:SEND_MUTEX.release()
+    finally:acquired.close()
 
 @bp.post('/api/v1/admin/email/disconnect')
 def disconnect_sender():
     p=body({'expectedVersion'})
-    acquired=SEND_MUTEX.acquire(timeout=25)
+    acquired=acquire_sender(25)
     try:
         with transaction() as c:
             require_staff(True,c);scope=g.member['id'];prior=replay(c,scope,p)
@@ -167,7 +185,7 @@ def disconnect_sender():
             audit(c,'email.sender_disconnected','integration','gmail',r['version'],r['version']+1,summary='Sender disconnected; any in-flight delivery must be reviewed.' if not acquired else None)
             return remember(c,scope,p,dict(version=r['version']+1,state='disconnected',deliveryEnabled=False,providerRevocation='pending'))
     finally:
-        if acquired:SEND_MUTEX.release()
+        if acquired:acquired.close()
 
 @bp.post('/api/v1/admin/email/test')
 def test_email():
@@ -248,7 +266,9 @@ def deliver(r,sender):
         except (ValueError,KeyError):raise DeliveryFailure('uncertain','DELIVERY_UNCERTAIN') from None
 
 def drain_one():
-    if not SEND_MUTEX.acquire(blocking=False):return
+    if current_app.config['APP_ENV']!='production':return
+    acquired=acquire_sender()
+    if not acquired:return
     try:
         with transaction() as c:
             c.execute("UPDATE outbox_attempts SET result='uncertain',finished_at=?,error_code='DELIVERY_UNCERTAIN' WHERE finished_at IS NULL AND outbox_id IN (SELECT id FROM outbox WHERE status='sending' AND lease_expires_at<=?)",(now(),now()))
@@ -284,10 +304,11 @@ def drain_one():
             if code=='GOOGLE_REAUTH_REQUIRED':c.execute("UPDATE integration_secrets SET state='reconnect_required',last_error_code=? WHERE name='gmail' AND sender_generation=?",(code,generation))
             elif state=='sent':c.execute("UPDATE integration_secrets SET state='connected',last_success_at=?,last_error_code=NULL WHERE name='gmail' AND sender_generation=?",(now(),generation))
             audit(c,'email.'+state,'outbox',r['id'])
-    finally:SEND_MUTEX.release()
+    finally:acquired.close()
 
 def revoke_one():
-    with connect() as c:r=c.execute('SELECT * FROM revocations WHERE encrypted_token IS NOT NULL AND due_at<=? ORDER BY due_at LIMIT 1',(now(),)).fetchone()
+    if current_app.config['APP_ENV']!='production':return
+    with connect() as c:r=c.execute('SELECT * FROM revocations WHERE encrypted_token IS NOT NULL AND outcome IS NULL AND due_at<=? ORDER BY due_at LIMIT 1',(now(),)).fetchone()
     if not r:return
     outcome=None
     if r['expires_at']<=now():outcome='expired'

@@ -1,9 +1,8 @@
 import base64
 import hashlib
 import hmac
-import ipaddress
 import secrets
-from flask import current_app, g, request
+from flask import current_app, g, request, redirect
 from itsdangerous import BadSignature, SignatureExpired
 from .core import ApiError, DAY, now, token, sha, digest
 from .db import connect, transaction
@@ -48,14 +47,7 @@ def require_staff(admin=False,c=None):
     if admin and g.member['role']!='admin':raise ApiError('FORBIDDEN',403)
 
 def trusted_ip():
-    remote=request.remote_addr or 'unknown'
-    # Forwarding is used only for an explicitly configured immediate gateway.
-    trusted=current_app.config.get('TRUSTED_PROXY_IP','')
-    if trusted and remote==trusted:
-        candidate=request.headers.get('X-Forwarded-For','').split(',')[0].strip()
-        try:return str(ipaddress.ip_address(candidate))
-        except ValueError:pass
-    return remote
+    return request.remote_addr or 'unknown'
 
 def limit(c,name,identity,capacity,period,cost=1):
     stamp=now();key=digest('limit',name+'\0'+identity)
@@ -68,6 +60,11 @@ def limit(c,name,identity,capacity,period,cost=1):
 
 def guard():
     g.request_id=token()[:22]
+    origin=current_app.config['PUBLIC_ORIGIN']
+    if request.method=='GET' and request.path.startswith(('/admin','/oauth/')) and 'https://'+request.host in current_app.config['ORIGINS']-{origin}:
+        return redirect(origin+request.full_path.rstrip('?'),303)
+    if request.path.startswith('/oauth/') and current_app.config['APP_ENV']!='production':
+        raise ApiError('INTEGRATION_UNAVAILABLE',503)
     if not request.path.startswith(('/api/','/oauth/','/admin')):return
     with connect() as c:load_session(c)
     admin_path=request.path.startswith('/api/v1/admin/')
@@ -79,7 +76,7 @@ def guard():
             limit(c,'staff-write' if request.method not in ('GET','HEAD') else 'staff-read',g.member['id'],60 if request.method not in ('GET','HEAD') else 300,60000)
             c.execute('UPDATE sessions SET last_seen_at=?,idle_expires_at=MIN(absolute_expires_at,?) WHERE sid_hash=?',(now(),now()+7200000,sha(g.sid)))
     if request.path.startswith('/api/') and request.method in ('POST','PUT','PATCH','DELETE'):
-        if request.headers.get('Origin')!=current_app.config['PUBLIC_ORIGIN']:raise ApiError('ORIGIN_DENIED',403)
+        if request.headers.get('Origin') not in current_app.config['ORIGINS']:raise ApiError('ORIGIN_DENIED',403)
         supplied=request.headers.get('X-CSRF-Token','')
         if not getattr(g,'session',None) or not supplied or not secrets.compare_digest(sha(supplied),g.session['csrf_hash']):raise ApiError('CSRF_INVALID',403)
 

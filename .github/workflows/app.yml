@@ -1,9 +1,9 @@
 name: Application CI
 on:
   push:
-    branches: [main, derek-dev, abdul-dev]
+    branches: [main, dev]
   pull_request:
-    branches: [main, derek-dev, abdul-dev]
+    branches: [main, dev]
   workflow_dispatch:
 permissions:
   contents: read
