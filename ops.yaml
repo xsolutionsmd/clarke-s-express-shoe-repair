@@ -1,0 +1,36 @@
+version: 1
+database: none
+web:
+  port: 8080
+  health: /health
+  max_upload: 11m
+  memory: 256m
+services:
+  - name: delivery
+    starts: after_live
+    command: [python, -m, clarke.roost, delivery]
+    memory: 256m
+    stop_timeout: 120s
+mounts:
+  - {name: data, path: /data, backup: true, sandbox: copy}
+commands:
+  migrate: [python, -m, clarke.roost, migrate]
+  after_copy: [python, -m, clarke.roost, after_copy]
+  after_restore: [python, -m, clarke.roost, after_restore]
+variables:
+  names:
+    - PUBLIC_ORIGIN
+    - INITIAL_ADMIN_EMAIL
+    - OPERATOR_EMAIL
+    - GOOGLE_CLIENT_ID
+    - GOOGLE_CLIENT_SECRET
+    - NOTIFICATION_EMAILS
+    - DEMO_MODE
+    - DEMO_ALLOWED_EMAILS
+    - DEMO_ALLOWED_PHONES
+release:
+  style: careful
+  owners: [derek]
+  copy_production: true
+sandbox: {internet: false}
+dev: {enabled: true, branch: dev, deploy: deploy}

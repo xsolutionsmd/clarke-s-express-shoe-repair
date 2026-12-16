@@ -8,23 +8,37 @@ import sqlite3
 from datetime import datetime
 from flask import Flask,g,request,jsonify,redirect,send_from_directory
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from clarke import core,db,security,validation,locations,auth,repairs,uploads,admin,mail,maintenance
 
 BASE=Path(__file__).resolve().parent
 
-def create_app(config=None):
+PUBLIC_SITES={'https://clarke-s-express-shoe-repair.xsolutionsmd.com','https://clarkes.xsolutionsmd.com'}
+
+def configured_app(config=None):
     app=Flask(__name__,static_folder=None)
-    names=('GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','INITIAL_ADMIN_EMAIL','OPERATOR_EMAIL','SESSION_SECRET','ENCRYPTION_KEY','TRUSTED_PROXY_IP')
+    names=('GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','INITIAL_ADMIN_EMAIL','OPERATOR_EMAIL','SESSION_SECRET','ENCRYPTION_KEY')
     app.config.update({name:os.getenv(name,'') for name in names})
-    app.config.update(DATA_DIR=os.getenv('DATA_DIR','/data'),PUBLIC_ORIGIN=os.getenv('PUBLIC_ORIGIN','http://127.0.0.1:8787').rstrip('/'),DEMO_MODE=os.getenv('DEMO_MODE','true').lower()=='true',MAX_CONTENT_LENGTH=11*1024*1024,MAX_FORM_MEMORY_SIZE=262144,MAX_FORM_PARTS=3,UPLOAD_MIN_FREE_BYTES=500*1024*1024)
+    app.config.update(DATA_DIR=os.getenv('DATA_DIR','/data'),APP_ENV=os.getenv('APP_ENV','dev'),PUBLIC_ORIGIN=(os.getenv('PUBLIC_ORIGIN') or os.getenv('APP_URL') or 'http://127.0.0.1:8787').rstrip('/'),DEMO_MODE=os.getenv('DEMO_MODE','true').lower()=='true',MAX_CONTENT_LENGTH=11*1024*1024,MAX_FORM_MEMORY_SIZE=262144,MAX_FORM_PARTS=3,UPLOAD_MIN_FREE_BYTES=500*1024*1024)
     for name in ('DEMO_ALLOWED_EMAILS','DEMO_ALLOWED_PHONES','NOTIFICATION_EMAILS'):app.config[name]={x.strip().casefold() for x in os.getenv(name,'').split(',') if x.strip()}
     if config:app.config.update(config)
     if not re.fullmatch(r'https?://[^/\s?#]+',app.config['PUBLIC_ORIGIN']):raise RuntimeError('Invalid public origin configuration.')
     initial,alias=app.config['INITIAL_ADMIN_EMAIL'].strip().casefold(),app.config['OPERATOR_EMAIL'].strip().casefold()
     if initial and alias and initial!=alias:raise RuntimeError('Initial administrator configuration disagrees.')
+    production=app.config['APP_ENV']=='production'
+    if not production:app.config.update(GOOGLE_CLIENT_ID='',GOOGLE_CLIENT_SECRET='',DEMO_MODE=True)
+    origin=app.config['PUBLIC_ORIGIN']
+    app.config['ORIGINS']=PUBLIC_SITES if production and origin in PUBLIC_SITES else {origin}
+    if os.getenv('APP_URL'):
+        # Front proxy normalizes the client address and Roost appends its peer.
+        app.wsgi_app=ProxyFix(app.wsgi_app,x_for=2,x_proto=1)
+    return app
+
+def create_app(config=None):
+    app=configured_app(config)
     app.extensions['ready']=False
     with app.app_context():
-        db.initialize(app);maintenance.reconcile();app.extensions['ready']=True
+        db.verify(app);app.extensions['ready']=True
     app.before_request(security.guard)
     for blueprint in (locations.bp,auth.bp,repairs.bp,uploads.bp,admin.bp,mail.bp):app.register_blueprint(blueprint)
 
@@ -68,7 +82,7 @@ def create_app(config=None):
     @app.get('/health')
     def health():
         try:
-            with db.connect() as c:c.execute('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').fetchone()
+            with db.connect() as c:db.verify_schema(c)
             if not app.extensions['ready']:raise RuntimeError()
             return jsonify(status='ok')
         except Exception:return jsonify(status='unavailable'),503
@@ -76,7 +90,7 @@ def create_app(config=None):
     @app.get('/version.json')
     def version():
         path=BASE/'revision.txt'
-        return jsonify(revision=path.read_text().strip() if path.exists() else os.getenv('APP_REVISION','unknown'))
+        return jsonify(revision=os.getenv('GIT_SHA') or (path.read_text().strip() if path.exists() else os.getenv('APP_REVISION','unknown')))
 
     @app.get('/api/v1/bootstrap')
     def bootstrap():

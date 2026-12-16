@@ -228,11 +228,11 @@ def backup(mode, env):
         # copy outside the Docker volume, including keys and encrypted tokens.
         destination = ROOT / ".runtime" / "backups" / (mode + "-" + uuid.uuid4().hex)
         destination.mkdir(parents=True, exist_ok=False)
-        compose(mode, "stop", CONFIG["service"], env=env)
+        compose(mode, "stop", env=env)
         try:
             run("docker", "cp", running.strip() + ":/data", str(destination))
         finally:
-            compose(mode, "start", CONFIG["service"], env=env)
+            compose(mode, "start", env=env)
         print("Complete quiesced data snapshot: " + str(destination))
         return
     command = CONFIG.get("backup_command")

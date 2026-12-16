@@ -68,9 +68,13 @@ def detail(c,r):
         photos.append(photo_view(p)|{'url':'/api/v1/admin/requests/'+r['id']+'/photos/'+p['id']})
     return dict(id=r['id'],reference=reference_value(r),source=r['source'],status=r['status'],version=r['version'],itemType=r['item_type'],workTypes=json.loads(r['work_types']),description=r['description'],brandAge=r['brand_age'],neededBy=r['needed_by'],contact=dict(name=r['contact_name'],email=r['email_norm'],phone=r['phone_e164'],preferred=r['preferred'],callbackPhone=r['callback_phone']),dropoffLocation=r['dropoff_location'],pickupLocation=r['pickup_location'],repairLocation='bel_air',customerMessage=r['customer_message'],offer=offer_view(c,current_offer(c,r),True),photos=photos,createdAt=iso(r['created_at']),updatedAt=iso(r['updated_at']),closedAt=iso(r['closed_at']),delivery=delivery(c,r['id']),demoMode=current_app.config['DEMO_MODE'],links={key:'/api/v1/admin/requests/'+r['id']+'/'+key for key in ('events','notes','offers')})
 
-def create_record(c,p,source):
-    ident=uid();symbols=''.join(secrets.choice('0123456789ABCDEFGHJKMNPQRSTVWXYZ') for _ in range(26))
+def new_reference():
+    symbols=''.join(secrets.choice('0123456789ABCDEFGHJKMNPQRSTVWXYZ') for _ in range(26))
     ref='CLK-'+'-'.join([symbols[:5],symbols[5:10],symbols[10:15],symbols[15:20],symbols[20:]])
+    return symbols,ref
+
+def create_record(c,p,source):
+    ident=uid();symbols,ref=new_reference()
     raw=token();stamp=now();contact=p['contact']
     c.execute('INSERT INTO requests(id,reference_hash,reference_cipher,status_token_hash,status_token_cipher,source,data_mode,status,item_type,work_types,description,brand_age,needed_by,contact_name,email_norm,phone_e164,preferred,dropoff_location,pickup_location,created_at,updated_at,consent_version,accepted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,digest('reference',symbols),encrypt(ref),digest('status',raw),encrypt(raw),source,'demo' if current_app.config['DEMO_MODE'] else 'operational','new' if source=='online' else 'in_shop',p['itemType'],json.dumps(p['workTypes']),p['description'],p['brandAge'],p['neededBy'],contact['name'],contact['email'],contact['phone'],contact['preferred'],p['location'],p['location'],stamp,stamp,'repair-intake-v1' if source=='online' else None,stamp if source=='online' else None))
     return row(c,'requests',ident)

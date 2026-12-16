@@ -146,3 +146,14 @@ Detailed operator receipts are kept outside the public source.
 
 No repair UI/API, Google login, Gmail delivery, feature acceptance or owner operation
 is claimed by this infrastructure-only stage. DEMO_MODE stays true.
+
+## Roost preparation, 2026-12-16
+
+143 backend tests, 83 Playwright browser cases, 3 HTTP persistence probes (create, replace, restore),
+61 recovery tests, 54 updater scenarios and 18 Graft tests passed. Frontend lint, build and checks
+passed for 74 built files. The local standalone Python distribution hit the decoder memory limit in
+both 12 MP HEIC tests. The complete suite passed using the interpreter from the pinned Linux amd64
+Python base. Local fixture and candidate paths were redirected to disposable test directories.
+Roost parsed ops.yaml and passed phase 5 gates and Dockerfile preflight. Both local Compose
+configurations validated. Registry manifests include Linux ARM64. These were local checks.
+No Docker daemon, ARM64 runtime, live provider calls, proxy or production data were used.

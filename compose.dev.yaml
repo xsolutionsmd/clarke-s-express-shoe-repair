@@ -18,6 +18,26 @@ services:
       DEMO_MODE: "true"
     init: true
     restart: unless-stopped
+  delivery:
+    build:
+      context: .
+      target: backend-runtime
+    command: [python, -m, clarke.roost, delivery]
+    environment:
+      PUBLIC_ORIGIN: http://127.0.0.1:${APP_PORT:-8787}
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    volumes:
+      - app-data:/data
+      - ./app:/workspace:ro
+    init: true
+    stop_grace_period: 120s
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
 volumes:
   app-data:
   app-node-modules:
