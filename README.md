@@ -6,9 +6,8 @@ and location hours/notices. The first functional release is undergoing final ver
 the live environments still serve the noindex scaffold placeholder.
 Read `AGENTS.md`, `kb/HANDOFF.md`, `kb/features.md`, and `docs/ORACLE_DEPLOYMENT.md`.
 
-Branches `main`, `derek-dev`, and `abdul-dev` each publish only their own Oracle stack.
-Production changes require an authorized, checked PR into main. Each environment has
-independent data, runtime secrets, OAuth client, image package, updater and backup.
+Use [Roost operations](docs/roost/operations.md) for Gitea `main`, `dev`, setup and recovery.
+The Oracle release workflows have been retired. Production requires an authorized release.
 
 Run `python scripts/app.py check` for backend tests, browser regressions and the production container. Linux CI additionally
 runs the updater recovery harness and complete-state backup tests. Local development

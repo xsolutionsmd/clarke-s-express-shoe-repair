@@ -1,5 +1,7 @@
 # Handoff
 
+2026-12-16. [Roost onboarding](../docs/roost/operations.md) prepared for review. The release and cutover are pending. See the validation record for local checks. Older deployment notes below describe the previous process.
+
 <!-- xs-status:start -->
 Pipeline status (generated 2026-10-17T19:48:51.044900+00:00):
 

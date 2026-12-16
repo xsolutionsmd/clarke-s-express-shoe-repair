@@ -7,14 +7,17 @@ import uuid
 import pytest
 from PIL import Image
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from server import create_app
+from server import create_app,configured_app
 from clarke import core,db,security
 
 ORIGIN='http://candidate:8080'
 
 @pytest.fixture
 def app(tmp_path):
-    return create_app({'TESTING':True,'DATA_DIR':str(tmp_path),'PUBLIC_ORIGIN':ORIGIN,'INITIAL_ADMIN_EMAIL':'first@example.test','NOTIFICATION_EMAILS':{'alerts@example.test'},'DEMO_ALLOWED_EMAILS':{'allowed@example.test'},'DEMO_ALLOWED_PHONES':{'+12025550123'},'GOOGLE_CLIENT_ID':'synthetic-client','GOOGLE_CLIENT_SECRET':'synthetic-secret','UPLOAD_MIN_FREE_BYTES':0})
+    config={'TESTING':True,'APP_ENV':'production','DATA_DIR':str(tmp_path),'PUBLIC_ORIGIN':ORIGIN,'INITIAL_ADMIN_EMAIL':'first@example.test','NOTIFICATION_EMAILS':{'alerts@example.test'},'DEMO_ALLOWED_EMAILS':{'allowed@example.test'},'DEMO_ALLOWED_PHONES':{'+12025550123'},'GOOGLE_CLIENT_ID':'synthetic-client','GOOGLE_CLIENT_SECRET':'synthetic-secret','UPLOAD_MIN_FREE_BYTES':0}
+    prepared=configured_app(config)
+    with prepared.app_context():db.migrate(prepared)
+    return create_app(config)
 
 @pytest.fixture
 def client(app):return app.test_client()

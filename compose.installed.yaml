@@ -1,6 +1,12 @@
 services:
   app:
     image: ${APP_IMAGE:?Provide an immutable image with the application launcher}
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -f clarke/roost.py ]; then python -m clarke.roost migrate; fi
+        exec gunicorn --config gunicorn.conf.py wsgi:app
     ports:
       - "127.0.0.1:${APP_PORT:-8787}:8080"
     volumes:
@@ -15,6 +21,23 @@ services:
     pids_limit: 100
     security_opt: [no-new-privileges:true]
     init: true
+    restart: unless-stopped
+  delivery:
+    image: ${APP_IMAGE:?Provide an immutable image with the application launcher}
+    command: [sh, -ec, "if [ -f clarke/roost.py ]; then exec python -m clarke.roost delivery; else exec sleep infinity; fi"]
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:8787}
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    volumes:
+      - app-data:/data
+    init: true
+    stop_grace_period: 120s
+    read_only: true
+    tmpfs: [/tmp]
     restart: unless-stopped
 volumes:
   app-data:

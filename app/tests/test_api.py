@@ -10,6 +10,9 @@ from clarke import core,db,repairs,locations,uploads,auth,mail,maintenance
 
 def test_credential_free_health_and_initial_admin(tmp_path):
     from server import create_app
+    from server import configured_app
+    prepared=configured_app({'DATA_DIR':str(tmp_path),'PUBLIC_ORIGIN':ORIGIN})
+    with prepared.app_context():db.migrate(prepared)
     a=create_app({'TESTING':True,'DATA_DIR':str(tmp_path),'PUBLIC_ORIGIN':ORIGIN})
     c=a.test_client();assert c.get('/health').json=={'status':'ok'}
     assert c.get('/api/v1/bootstrap').json['data']['googleReady'] is False
