@@ -1,5 +1,9 @@
 # Handoff
 
+## December 22, 2026 public media cache
+
+Clarke’s build versions public WebP, PNG and WOFF2 requests. Only the matching public static files are reusable on a return visit. Old links remain usable. No change to repair intake, staff or customer permissions, or data storage. Use Roost for the sandbox and production gates. See [validation](../docs/VALIDATION.md).
+
 2026-12-16. [Roost onboarding](../docs/roost/operations.md) prepared for review. The release and cutover are pending. See the validation record for local checks. Older deployment notes below describe the previous process.
 
 <!-- xs-status:start -->
