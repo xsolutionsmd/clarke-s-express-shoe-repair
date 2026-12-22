@@ -1,4 +1,5 @@
 """Flask/Gunicorn application factory adapted from the Oasis site implementation."""
+import hashlib
 import json
 import logging
 import os
@@ -36,6 +37,12 @@ def configured_app(config=None):
 
 def create_app(config=None):
     app=configured_app(config)
+    # Only exact public build files qualify, never customer uploads or pages.
+    media_versions={
+        '/'+path.relative_to(BASE/'dist').as_posix(): b'v='+hashlib.sha256(path.read_bytes()).hexdigest()[:16].encode()
+        for pattern in ('media/*.webp','media/*.png','fonts/*.woff2')
+        for path in (BASE/'dist').glob(pattern)
+    }
     app.extensions['ready']=False
     with app.app_context():
         db.verify(app);app.extensions['ready']=True
@@ -77,7 +84,13 @@ def create_app(config=None):
     @app.after_request
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' blob: data:; media-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self'; form-action 'self' https://accounts.google.com"})
-        return security.cookie(response)
+        response=security.cookie(response)
+        if (request.endpoint=='page' and response.status_code in (200,206,304)
+                and media_versions.get(request.path)==request.query_string
+                and 'Set-Cookie' not in response.headers):
+            response.headers['Cache-Control']='public, max-age=31536000, immutable'
+            response.headers.pop('Vary',None)
+        return response
 
     @app.get('/health')
     def health():

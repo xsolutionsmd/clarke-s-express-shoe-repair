@@ -1,5 +1,6 @@
 // Vite build for the Clarke's Express site: four HTML shells, shared partials, and a
 // development proxy/route map that mirrors the Flask shell allowlist in docs/API.md.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -16,13 +17,22 @@ export const shellRoutes = [
   [new RegExp(`^/admin/(?:login|invite|requests|requests/new|requests/${uuid}|settings|locations|notices|team|emails|emails/outbox/${uuid}|audit)/?$`, 'i'), 'admin.html'],
 ];
 
+// public/ assets bypass Vite's filename hashing. Version all uses, including
+// srcset candidates and CSS fonts, without breaking existing unversioned URLs.
+function versionMedia(text) {
+  return text.replace(/\/(media\/[a-z0-9-]+\.(?:webp|png)|fonts\/[a-z0-9-]+\.woff2)(?=["' )]|$)/g, (url, filename) => {
+    const bytes = readFileSync(resolve(root, 'public', filename));
+    return `${url}?v=${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}`;
+  });
+}
+
 function partials() {
   const read = name => readFileSync(resolve(root, 'src/partials', `${name}.html`), 'utf8');
   return {
     name: 'clarke-partials',
     transformIndexHtml: {
       order: 'pre',
-      handler: html => html.replace(/<!--\s*partial:([a-z-]+)\s*-->/g, (_, name) => read(name)),
+      handler: html => versionMedia(html.replace(/<!--\s*partial:([a-z-]+)\s*-->/g, (_, name) => read(name))),
     },
   };
 }
@@ -46,6 +56,11 @@ const proxy = Object.fromEntries(['/api/', '/oauth/', '/health', '/version.json'
 
 export default {
   appType: 'mpa',
+  experimental: {
+    renderBuiltUrl(filename, { type, hostType }) {
+      if (type === 'public' && hostType === 'css') return versionMedia(`/${filename}`);
+    },
+  },
   plugins: [partials(), shellRewrite()],
   server: { proxy, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
   preview: { proxy },

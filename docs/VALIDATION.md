@@ -1,5 +1,11 @@
 # Validation
 
+## December 22, 2026 public media cache
+
+Vite lint, build and site checks passed. Local Chromium against the candidate Flask app and synthetic data showed the same pixels as the previous build on both tested viewports. On a second navigation, 16 image and font requests fell from 1,600,960 transferred bytes to zero at 390 pixels and 3x, and from 708,052 to zero at 1440 pixels and 1x. The first navigation was unchanged. Both preload URLs match their CSS font URLs. Tests check the public versions, stale and unversioned requests, HTML, bootstrap, staff login, missing files and private paths.
+
+142 backend cases passed with Python 3.12. The two 12 MP HEIC fixture tests hit the decoder memory cap in this local standalone Python 3.12 build on both unchanged main and the candidate. Both passed with system Python 3.11 using the same pinned dependencies and fixture, with its test-only path relocated. Verify the packaged Python runtime during the normal container build.
+
 ## First release checks, 2026-10-17
 
 The first hosted check at 6a8d4f9 failed the real 12 MP HEIC conversion with
